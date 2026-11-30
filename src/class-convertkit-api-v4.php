@@ -982,9 +982,9 @@ class ConvertKit_API_V4 {
 			return new WP_Error( 'convertkit_api_error', $this->get_error_message( 'profiles_signed_subscriber_id_empty' ) );
 		}
 
-		// Send request.
+		// Send request, encoding the signed subscriber ID so characters such as # and ? can't change the request path.
 		$response = $this->get(
-			'profile/' . $signed_subscriber_id
+			'profile/' . rawurlencode( $signed_subscriber_id )
 		);
 
 		// If an error occured, log and return it now.
