@@ -231,6 +231,15 @@ class ConvertKit_Review_Request {
 	 */
 	public function dismiss_review() {
 
+		// If called via AJAX, check the nonce and that the user can see the review request.
+		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+			check_ajax_referer( $this->plugin_slug . '-dismiss-review', 'nonce' );
+
+			if ( ! current_user_can( 'activate_plugins' ) ) {
+				wp_send_json_error( null, 403 );
+			}
+		}
+
 		update_option( $this->plugin_slug . '-review-dismissed', 1 );
 
 		// Send success response if called via AJAX.

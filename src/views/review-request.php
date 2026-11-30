@@ -33,6 +33,7 @@
 					ajaxurl, 
 					{
 						action: '<?php echo esc_attr( str_replace( '-', '_', $this->plugin_slug ) ); ?>_dismiss_review',
+						nonce: '<?php echo esc_js( wp_create_nonce( $this->plugin_slug . '-dismiss-review' ) ); ?>',
 					},
 					function( response ) {
 					}
