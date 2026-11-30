@@ -174,7 +174,7 @@ class ConvertKit_Log {
 
 		// Mask email addresses that may be contained within the entry.
 		$entry = preg_replace_callback(
-			'^[_a-z0-9-]+(\.[_a-z0-9-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*(\.[a-z]{2,3})^',
+			'^[_a-z0-9-]+(\.[_a-z0-9-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*(\.[a-z]{2,3})^i',
 			function ( $matches ) {
 				return preg_replace( '/\B[^@.]/', '*', $matches[0] );
 			},
