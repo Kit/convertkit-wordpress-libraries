@@ -94,6 +94,7 @@ class ReviewRequestTest extends WPAjaxTestCase
 			$this->fail('Expected the AJAX request to end.');
 		} catch (\WPAjaxDieContinueException $e) {
 			// Expected; the request ended after sending a JSON response.
+			unset($e);
 		}
 
 		// Assert success and the review request was dismissed.
@@ -159,6 +160,7 @@ class ReviewRequestTest extends WPAjaxTestCase
 			$this->fail('Expected the AJAX request to end.');
 		} catch (\WPAjaxDieContinueException $e) {
 			// Expected; the request ended after sending a JSON response.
+			unset($e);
 		}
 
 		// Assert an error and the review request was not dismissed.
