@@ -323,6 +323,72 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that OAuth codes, tokens and API credentials sent in requests are masked in the log file.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testLogMasksOAuthCredentials()
+	{
+		// Define location for log file.
+		if ( ! defined('CONVERTKIT_PLUGIN_PATH') ) {
+			define('CONVERTKIT_PLUGIN_PATH', $_ENV['WORDPRESS_ROOT_DIR'] . '/wp-content/uploads');
+		}
+
+		// Mock token responses, so the account's tokens aren't changed.
+		$this->mockResponses(
+			httpCode: 200,
+			httpMessage: 'OK',
+			body: wp_json_encode(
+				array(
+					'access_token'  => 'new-access-token-1234567890',
+					'refresh_token' => 'new-refresh-token-1234567890',
+					'token_type'    => 'bearer',
+					'created_at'    => strtotime('now'),
+					'expires_in'    => 10000,
+					'scope'         => 'public',
+				)
+			)
+		);
+
+		// Initialize API with logging enabled.
+		$api = new \ConvertKit_API_V4(
+			client_id: $_ENV['CONVERTKIT_OAUTH_CLIENT_ID'],
+			redirect_uri: $_ENV['CONVERTKIT_OAUTH_REDIRECT_URI'],
+			access_token: 'access-token-1234567890',
+			refresh_token: 'refresh-token-1234567890',
+			debug: true
+		);
+
+		// Perform requests that send OAuth codes, tokens and API credentials.
+		update_option('ck_code_verifier', 'code-verifier-1234567890');
+		$api->get_access_token('authorization-code-1234567890');
+		$api->refresh_token();
+		$api->get_access_token_by_api_key_and_secret('api-key-1234567890', 'api-secret-1234567890');
+
+		// Fetch the log file's location in the uploads directory.
+		$log     = new \ConvertKit_Log(CONVERTKIT_PLUGIN_PATH);
+		$logFile = $log->get_filename();
+		$logPath = dirname($logFile);
+
+		// Confirm the values are masked.
+		$this->tester->openFile($logFile);
+		$this->tester->seeInThisFile('"code":"*************************7890"');
+		$this->tester->seeInThisFile('"code_verifier":"********************7890"');
+		$this->tester->seeInThisFile('"refresh_token":"********************7890"');
+		$this->tester->seeInThisFile('"api_key":"**************7890"');
+		$this->tester->seeInThisFile('"api_secret":"*****************7890"');
+		$this->tester->dontSeeInThisFile('authorization-code-1234567890');
+		$this->tester->dontSeeInThisFile('code-verifier-1234567890');
+		$this->tester->dontSeeInThisFile('refresh-token-1234567890');
+		$this->tester->dontSeeInThisFile('api-key-1234567890');
+		$this->tester->dontSeeInThisFile('api-secret-1234567890');
+
+		// Cleanup test.
+		$this->tester->cleanDir($logPath);
+		$this->tester->deleteDir($logPath);
+	}
+
+	/**
 	 * Test that a 401 unauthorized error gracefully returns a WP_Error.
 	 *
 	 * @since   1.3.2
@@ -1734,6 +1800,35 @@ class APITest extends WPTestCase
 		$this->assertInstanceOf(\WP_Error::class, $result);
 		$this->assertEquals($result->get_error_code(), $this->errorCode);
 	}
+	/**
+	 * Test that the `profile()` function encodes the signed subscriber ID, so characters
+	 * such as # and ? can't change the request path.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testProfilesEncodesSignedSubscriberID()
+	{
+		// Record the request URL, without sending the request.
+		$url    = '';
+		$filter = function ($response, $args, $request_url) use (&$url) {
+			$url = $request_url;
+			return new \WP_Error('convertkit_test', 'Request not sent');
+		};
+		add_filter('pre_http_request', $filter, 10, 3);
+
+		foreach ( [
+			'123#'     => '123%23',
+			'123?a=1'  => '123%3Fa%3D1',
+			'../123'   => '..%2F123',
+			'abc--def' => 'abc--def',
+		] as $signed_subscriber_id => $expected ) {
+			$this->api->profile($signed_subscriber_id);
+			$this->assertStringEndsWith('/wordpress/profile/' . $expected, $url, $signed_subscriber_id);
+		}
+
+		remove_filter('pre_http_request', $filter, 10);
+	}
+
 	/**
 	 * Test that the `recommendations_script()` function returns expected data
 	 * for a ConvertKit account that has the Creator Network enabled.
