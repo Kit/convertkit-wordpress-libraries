@@ -1801,6 +1801,35 @@ class APITest extends WPTestCase
 		$this->assertEquals($result->get_error_code(), $this->errorCode);
 	}
 	/**
+	 * Test that the `profile()` function encodes the signed subscriber ID, so characters
+	 * such as # and ? can't change the request path.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testProfilesEncodesSignedSubscriberID()
+	{
+		// Record the request URL, without sending the request.
+		$url    = '';
+		$filter = function ($response, $args, $request_url) use (&$url) {
+			$url = $request_url;
+			return new \WP_Error('convertkit_test', 'Request not sent');
+		};
+		add_filter('pre_http_request', $filter, 10, 3);
+
+		foreach ( [
+			'123#'     => '123%23',
+			'123?a=1'  => '123%3Fa%3D1',
+			'../123'   => '..%2F123',
+			'abc--def' => 'abc--def',
+		] as $signed_subscriber_id => $expected ) {
+			$this->api->profile($signed_subscriber_id);
+			$this->assertStringEndsWith('/wordpress/profile/' . $expected, $url, $signed_subscriber_id);
+		}
+
+		remove_filter('pre_http_request', $filter, 10);
+	}
+
+	/**
 	 * Test that the `recommendations_script()` function returns expected data
 	 * for a ConvertKit account that has the Creator Network enabled.
 	 *
