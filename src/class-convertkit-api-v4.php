@@ -1794,6 +1794,14 @@ class ConvertKit_API_V4 {
 			'first_name',
 			'token',
 			'subscriber_code',
+			'access_token',
+			'refresh_token',
+			'code',
+			'code_verifier',
+			'client_secret',
+			'api_key',
+			'api_secret',
+			'registration_token',
 		);
 
 		foreach ( $params as $key => $value ) {

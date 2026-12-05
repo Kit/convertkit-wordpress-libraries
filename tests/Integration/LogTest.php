@@ -292,4 +292,18 @@ class LogTest extends WPTestCase
 
 		$this->assertStringNotContainsString('user@convertkit.com', $this->log->read());
 	}
+
+	/**
+	 * Test that email addresses containing uppercase characters are masked in log entries.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testMixedCaseEmailAddressesAreMasked()
+	{
+		$this->log = new \ConvertKit_Log($this->plugin_path);
+		$this->log->add('Subscribing User@ConvertKit.com');
+
+		$this->assertStringNotContainsString('User@ConvertKit.com', $this->log->read());
+		$this->assertStringContainsString('U***@C*********.c**', $this->log->read());
+	}
 }

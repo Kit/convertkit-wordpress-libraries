@@ -323,6 +323,72 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that OAuth codes, tokens and API credentials sent in requests are masked in the log file.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testLogMasksOAuthCredentials()
+	{
+		// Define location for log file.
+		if ( ! defined('CONVERTKIT_PLUGIN_PATH') ) {
+			define('CONVERTKIT_PLUGIN_PATH', $_ENV['WORDPRESS_ROOT_DIR'] . '/wp-content/uploads');
+		}
+
+		// Mock token responses, so the account's tokens aren't changed.
+		$this->mockResponses(
+			httpCode: 200,
+			httpMessage: 'OK',
+			body: wp_json_encode(
+				array(
+					'access_token'  => 'new-access-token-1234567890',
+					'refresh_token' => 'new-refresh-token-1234567890',
+					'token_type'    => 'bearer',
+					'created_at'    => strtotime('now'),
+					'expires_in'    => 10000,
+					'scope'         => 'public',
+				)
+			)
+		);
+
+		// Initialize API with logging enabled.
+		$api = new \ConvertKit_API_V4(
+			client_id: $_ENV['CONVERTKIT_OAUTH_CLIENT_ID'],
+			redirect_uri: $_ENV['CONVERTKIT_OAUTH_REDIRECT_URI'],
+			access_token: 'access-token-1234567890',
+			refresh_token: 'refresh-token-1234567890',
+			debug: true
+		);
+
+		// Perform requests that send OAuth codes, tokens and API credentials.
+		update_option('ck_code_verifier', 'code-verifier-1234567890');
+		$api->get_access_token('authorization-code-1234567890');
+		$api->refresh_token();
+		$api->get_access_token_by_api_key_and_secret('api-key-1234567890', 'api-secret-1234567890');
+
+		// Fetch the log file's location in the uploads directory.
+		$log     = new \ConvertKit_Log(CONVERTKIT_PLUGIN_PATH);
+		$logFile = $log->get_filename();
+		$logPath = dirname($logFile);
+
+		// Confirm the values are masked.
+		$this->tester->openFile($logFile);
+		$this->tester->seeInThisFile('"code":"*************************7890"');
+		$this->tester->seeInThisFile('"code_verifier":"********************7890"');
+		$this->tester->seeInThisFile('"refresh_token":"********************7890"');
+		$this->tester->seeInThisFile('"api_key":"**************7890"');
+		$this->tester->seeInThisFile('"api_secret":"*****************7890"');
+		$this->tester->dontSeeInThisFile('authorization-code-1234567890');
+		$this->tester->dontSeeInThisFile('code-verifier-1234567890');
+		$this->tester->dontSeeInThisFile('refresh-token-1234567890');
+		$this->tester->dontSeeInThisFile('api-key-1234567890');
+		$this->tester->dontSeeInThisFile('api-secret-1234567890');
+
+		// Cleanup test.
+		$this->tester->cleanDir($logPath);
+		$this->tester->deleteDir($logPath);
+	}
+
+	/**
 	 * Test that a 401 unauthorized error gracefully returns a WP_Error.
 	 *
 	 * @since   1.3.2
