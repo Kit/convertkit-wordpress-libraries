@@ -1045,7 +1045,7 @@ class ConvertKit_API_V4 {
 				'k' => $api_key,
 				'v' => 2,
 			),
-			'https://api.kit.com/forms/' . $id . '/embed'
+			'https://api.kit.com/forms/' . absint( $id ) . '/embed'
 		);
 
 		// Get HTML.
