@@ -1901,6 +1901,23 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that the `get_form_html()` function's error message excludes the API key
+	 * when the request returns a non-JSON error response.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testGetLegacyFormHTMLErrorExcludesAPIKey()
+	{
+		// Mock a non-JSON 403 response, such as a Cloudflare challenge page.
+		$this->mockResponses(403, 'Forbidden', '<html><body>Forbidden</body></html>');
+
+		$result = $this->api->get_form_html('123', 'api-key');
+		$this->assertInstanceOf(\WP_Error::class, $result);
+		$this->assertEquals('ConvertKit: Request to https://api.kit.com/forms/123/embed returned HTTP 403.', $result->get_error_message());
+		$this->assertStringNotContainsString('api-key', $result->get_error_message());
+	}
+
+	/**
 	 * Test that the `get_landing_page_html()` function returns expected data
 	 * when a valid landing page URL is specified.
 	 *
