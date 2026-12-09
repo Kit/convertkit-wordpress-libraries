@@ -1179,7 +1179,7 @@ class ConvertKit_API_V4 {
 				sprintf(
 					/* translators: %1$s: URL, %2$d: HTTP status code */
 					__( 'ConvertKit: Request to %1$s returned HTTP %2$d.', 'convertkit' ),
-					$url,
+					explode( '?', $url )[0], // Exclude query args, which may include the API key.
 					(int) $http_response_code
 				)
 			);
