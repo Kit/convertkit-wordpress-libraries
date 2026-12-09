@@ -1901,6 +1901,34 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that the `get_form_html()` function casts the Form ID to an integer, so characters
+	 * such as / and ? can't change the request path.
+	 *
+	 * @since   2.9.0
+	 */
+	public function testGetLegacyFormHTMLCastsFormID()
+	{
+		// Record the request URL, without sending the request.
+		$url    = '';
+		$filter = function ($response, $args, $request_url) use (&$url) {
+			$url = $request_url;
+			return new \WP_Error('convertkit_test', 'Request not sent');
+		};
+		add_filter('pre_http_request', $filter, 10, 3);
+
+		foreach ( [
+			'123'                   => '123',
+			'123/../../v4/account?' => '123',
+			'123?a=1'               => '123',
+		] as $id => $expected ) {
+			$this->api->get_form_html($id, 'api-key');
+			$this->assertEquals('https://api.kit.com/forms/' . $expected . '/embed?k=api-key&v=2', $url, $id);
+		}
+
+		remove_filter('pre_http_request', $filter, 10);
+	}
+
+	/**
 	 * Test that the `get_form_html()` function's error message excludes the API key
 	 * when the request returns a non-JSON error response.
 	 *
