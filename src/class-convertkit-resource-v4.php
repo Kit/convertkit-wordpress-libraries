@@ -422,6 +422,9 @@ class ConvertKit_Resource_V4 {
 			return $results;
 		}
 
+		// Encode characters the options table can't store e.g. emoji, otherwise the resources won't be saved.
+		$results = $this->maybe_encode_unsupported_characters( $results );
+
 		// Store resources in the options table.
 		// We don't use WordPress' Transients API (i.e. auto expiring options), because they're prone to being
 		// flushed by some third party "optimization" Plugins. They're also not guaranteed to remain in the options
@@ -429,9 +432,6 @@ class ConvertKit_Resource_V4 {
 		// We don't want to keep querying the ConvertKit API for a list of e.g. forms, tags that rarely change as
 		// a result of transients not being honored, so storing them as options with a separate, persistent expiry
 		// value is more reliable here.
-		// Encode characters the options table can't store e.g. emoji, otherwise the resources won't be saved.
-		$results = $this->maybe_encode_unsupported_characters( $results );
-
 		update_option( $this->settings_name, $results );
 
 		// Store resources in class variable.
