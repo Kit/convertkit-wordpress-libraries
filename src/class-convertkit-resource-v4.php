@@ -429,6 +429,9 @@ class ConvertKit_Resource_V4 {
 		// We don't want to keep querying the ConvertKit API for a list of e.g. forms, tags that rarely change as
 		// a result of transients not being honored, so storing them as options with a separate, persistent expiry
 		// value is more reliable here.
+		// Encode characters the options table can't store e.g. emoji, otherwise the resources won't be saved.
+		$results = $this->maybe_encode_unsupported_characters( $results );
+
 		update_option( $this->settings_name, $results );
 
 		// Store resources in class variable.
@@ -445,6 +448,51 @@ class ConvertKit_Resource_V4 {
 
 		// Return resources, honoring the order_by and order properties.
 		return $this->get();
+
+	}
+
+	/**
+	 * Encodes 4 byte characters e.g. emoji in the given resources as HTML entities, if the options
+	 * table uses the utf8 (3 byte) character set, as MySQL rejects values containing them.
+	 *
+	 * @since   2.9.1
+	 *
+	 * @param   mixed $resources  Resources.
+	 * @return  mixed
+	 */
+	public function maybe_encode_unsupported_characters( $resources ) {
+
+		global $wpdb;
+
+		// Bail if the options table can store 4 byte characters.
+		if ( ! in_array( $wpdb->get_col_charset( $wpdb->options, 'option_value' ), array( 'utf8', 'utf8mb3' ), true ) ) {
+			return $resources;
+		}
+
+		return map_deep(
+			$resources,
+			function ( $value ) {
+
+				// Bail if the value isn't a string.
+				if ( ! is_string( $value ) ) {
+					return $value;
+				}
+
+				// Replace each 4 byte character with its HTML entity, keeping the value if it isn't valid UTF-8.
+				$encoded = preg_replace_callback(
+					'/[\x{10000}-\x{10FFFF}]/u',
+					function ( $matches ) {
+						$bytes      = $matches[0];
+						$code_point = ( ( ord( $bytes[0] ) & 0x07 ) << 18 ) | ( ( ord( $bytes[1] ) & 0x3F ) << 12 ) | ( ( ord( $bytes[2] ) & 0x3F ) << 6 ) | ( ord( $bytes[3] ) & 0x3F );
+						return '&#x' . dechex( $code_point ) . ';';
+					},
+					$value
+				);
+
+				return is_null( $encoded ) ? $value : $encoded;
+
+			}
+		);
 
 	}
 

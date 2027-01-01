@@ -711,6 +711,174 @@ class ResourceTest extends WPTestCase
 	}
 
 	/**
+	 * Tests that the refresh() function stores resources with 4 byte characters e.g. emoji encoded as HTML entities,
+	 * when the options table uses the utf8 (3 byte) character set.
+	 *
+	 * @since   2.9.1
+	 */
+	public function testRefreshEncodesUnsupportedCharactersWhenOptionsTableIsUtf8()
+	{
+		// Assign resource type and API.
+		$this->resource->settings_name = 'convertkit_resource_tags';
+		$this->resource->type          = 'tags';
+		$this->resource->api           = new \ConvertKit_API_V4(
+			$_ENV['CONVERTKIT_OAUTH_CLIENT_ID'],
+			$_ENV['CONVERTKIT_OAUTH_REDIRECT_URI'],
+			$_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
+			$_ENV['CONVERTKIT_OAUTH_REFRESH_TOKEN']
+		);
+
+		// Refresh, with the options table reporting the utf8 character set and the API returning Tags with 4 byte characters.
+		add_filter( 'pre_get_col_charset', array( $this, 'mockUtf8Charset' ) );
+		add_filter( 'pre_http_request', array( $this, 'mockTagsResponse' ), 10, 3 );
+		$this->resource->refresh();
+		remove_filter( 'pre_http_request', array( $this, 'mockTagsResponse' ) );
+		remove_filter( 'pre_get_col_charset', array( $this, 'mockUtf8Charset' ) );
+
+		// Confirm the Tags were stored, with 4 byte characters encoded and other characters unchanged.
+		$resources = get_option( $this->resource->settings_name );
+		$this->assertEquals( 'Tag &#x1f7e2;', $resources[123]['name'] );
+		$this->assertEquals( '&#x1d5d9;&#x1d5e5;&#x1d5d8;&#x1d5d8; Café ✓', $resources[124]['name'] );
+		$this->assertSame( 124, $resources[124]['id'] );
+	}
+
+	/**
+	 * Tests that the maybe_encode_unsupported_characters() function encodes 4 byte characters in every string value,
+	 * including nested values, when the options table uses the utf8 (3 byte) character set.
+	 *
+	 * @since   2.9.1
+	 */
+	public function testMaybeEncodeUnsupportedCharactersWhenOptionsTableIsUtf8()
+	{
+		add_filter( 'pre_get_col_charset', array( $this, 'mockUtf8Charset' ) );
+		$result = $this->resource->maybe_encode_unsupported_characters( $this->getResourcesWithUnsupportedCharacters() );
+		remove_filter( 'pre_get_col_charset', array( $this, 'mockUtf8Charset' ) );
+
+		$this->assertEquals( 'Form &#x1f7e2;', $result[1]['name'] );
+		$this->assertEquals( '&#x1d5d9;&#x1d5e5;&#x1d5d8;&#x1d5d8; Café ✓', $result[2]['title'] );
+		$this->assertEquals( '&#x1f389;', $result[2]['nested']['label'] );
+		$this->assertSame( 2, $result[2]['id'] );
+		$this->assertNull( $result[2]['published_at'] );
+	}
+
+	/**
+	 * Tests that the maybe_encode_unsupported_characters() function doesn't change resources when the options
+	 * table uses the utf8mb4 character set.
+	 *
+	 * @since   2.9.1
+	 */
+	public function testMaybeEncodeUnsupportedCharactersWhenOptionsTableIsUtf8mb4()
+	{
+		$resources = $this->getResourcesWithUnsupportedCharacters();
+
+		add_filter( 'pre_get_col_charset', array( $this, 'mockUtf8mb4Charset' ) );
+		$result = $this->resource->maybe_encode_unsupported_characters( $resources );
+		remove_filter( 'pre_get_col_charset', array( $this, 'mockUtf8mb4Charset' ) );
+
+		$this->assertSame( $resources, $result );
+	}
+
+	/**
+	 * Returns resources containing 4 byte characters (an emoji and styled letters), and 2 and 3 byte characters.
+	 *
+	 * @since   2.9.1
+	 *
+	 * @return  array
+	 */
+	private function getResourcesWithUnsupportedCharacters()
+	{
+		return [
+			1 => [
+				'id'   => 1,
+				'name' => 'Form 🟢',
+			],
+			2 => [
+				'id'           => 2,
+				'title'        => '𝗙𝗥𝗘𝗘 Café ✓',
+				'published_at' => null,
+				'nested'       => [
+					'label' => '🎉',
+				],
+			],
+		];
+	}
+
+	/**
+	 * Returns the utf8 character set for the options table.
+	 *
+	 * @since   2.9.1
+	 *
+	 * @return  string
+	 */
+	public function mockUtf8Charset()
+	{
+		return 'utf8';
+	}
+
+	/**
+	 * Returns the utf8mb4 character set for the options table.
+	 *
+	 * @since   2.9.1
+	 *
+	 * @return  string
+	 */
+	public function mockUtf8mb4Charset()
+	{
+		return 'utf8mb4';
+	}
+
+	/**
+	 * Mocks the API response when fetching Tags, returning Tags with 4 byte characters in their names.
+	 *
+	 * @since   2.9.1
+	 *
+	 * @param   mixed  $response       HTTP Response.
+	 * @param   array  $parsed_args    Request arguments.
+	 * @param   string $url            Request URL.
+	 * @return  mixed
+	 */
+	public function mockTagsResponse( $response, $parsed_args, $url )
+	{
+		// Only mock requests made to the /tags endpoint.
+		if ( strpos( $url, 'https://api.kit.com/v4/tags' ) === false ) {
+			return $response;
+		}
+
+		return [
+			'headers'       => [],
+			'body'          => wp_json_encode(
+				[
+					'tags'       => [
+						[
+							'id'         => 123,
+							'name'       => 'Tag 🟢',
+							'created_at' => '2026-01-01T00:00:00Z',
+						],
+						[
+							'id'         => 124,
+							'name'       => '𝗙𝗥𝗘𝗘 Café ✓',
+							'created_at' => '2026-01-01T00:00:00Z',
+						],
+					],
+					'pagination' => [
+						'has_previous_page' => false,
+						'has_next_page'     => false,
+						'start_cursor'      => '',
+						'end_cursor'        => '',
+						'per_page'          => 100,
+					],
+				]
+			),
+			'response'      => [
+				'code'    => 200,
+				'message' => 'OK',
+			],
+			'cookies'       => [],
+			'http_response' => null,
+		];
+	}
+
+	/**
 	 * Asserts that the given resources are sorted by the resource class' order_by and order properties,
 	 * regardless of which resources exist on the Kit account.
 	 *
